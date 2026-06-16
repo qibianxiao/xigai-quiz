@@ -1130,8 +1130,9 @@ body {
   }
   $('#modalCancel').addEventListener('click', hideModal);
   $('#modalConfirm').addEventListener('click', function() {
+    var cb = modalCallback;
     hideModal();
-    if (modalCallback) modalCallback();
+    if (cb) cb();
   });
   $('#modalOverlay').addEventListener('click', function(e) {
     if (e.target === $('#modalOverlay')) hideModal();
