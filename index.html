@@ -167,6 +167,15 @@ body {
 .dot.current { border-color: #1a73e8; background: #e8f0fe; font-weight: 700; }
 .dot.correct-dot { border-color: #0d904f; background: #e6f4ea; }
 .dot.wrong-dot { border-color: #d93025; background: #fce8e6; }
+.dot.marked-dot { outline: 2.5px solid #f9a825; outline-offset: 1px; }
+
+/* Mark wrong button */
+.btn-mark {
+  background: #fff8e1; color: #e37400; border: 1.5px solid #f9a825;
+}
+.btn-mark:hover { background: #fef7e0; border-color: #f57f17; }
+.btn-mark.marked { background: #f9a825; color: #fff; }
+.btn-mark.marked:hover { background: #f57f17; border-color: #f57f17; }
 
 /* ========== Results ========== */
 .result-hero { text-align: center; padding: 30px 0; }
@@ -665,6 +674,16 @@ body {
 
     html += '</div>'; // question-box
 
+    // Mark for wrong bank button (only after answered)
+    if (isAnswered || showFeedback) {
+      var isMarked = state.wrongQuestionIds.indexOf(q.id) >= 0;
+      html += '<div style="margin-top:12px;text-align:right;">';
+      html += '<button class="btn btn-mark btn-sm' + (isMarked ? ' marked' : '') + '" onclick="App.toggleMarkQuestion(' + q.id + ')" style="font-size:.82rem;">';
+      html += isMarked ? '📌 已加入本次错题' : '📌 加入本次错题';
+      html += '</button>';
+      html += '</div>';
+    }
+
     // Dots
     html += '<div class="question-dots" id="questionDots">';
     state.questions.forEach(function(qq, i) {
@@ -672,7 +691,12 @@ body {
       if (i === idx) cls += ' current';
       if (state.results[qq.id] === true) cls += ' correct-dot';
       else if (state.results[qq.id] === false) cls += ' wrong-dot';
-      html += '<div class="' + cls + '" onclick="App.jumpTo(' + i + ')" title="第' + (i+1) + '题">' + (i + 1) + '</div>';
+      if (state.wrongQuestionIds.indexOf(qq.id) >= 0) cls += ' marked-dot';
+      var title = '第' + (i+1) + '题';
+      if (state.results[qq.id] === true && state.wrongQuestionIds.indexOf(qq.id) >= 0) title += ' (答对·已标记)';
+      else if (state.results[qq.id] === false) title += ' (答错)';
+      else if (state.wrongQuestionIds.indexOf(qq.id) >= 0) title += ' (已标记)';
+      html += '<div class="' + cls + '" onclick="App.jumpTo(' + i + ')" title="' + title + '">' + (i + 1) + '</div>';
     });
     html += '</div>';
 
@@ -747,7 +771,7 @@ body {
       html += '<p style="text-align:center;color:#d93025;">💪 别灰心，多做几遍错题就能进步的！</p>';
     }
 
-    if (r.wrong > 0 && r.bankCreated) {
+    if (r.bankCreated) {
       html += '<p style="text-align:center;color:#1a73e8;margin-top:8px;">📌 已自动创建「' + r.bankCreated.name + '」，可在首页查看</p>';
     }
 
@@ -764,9 +788,10 @@ body {
       html += '</div>';
     }
 
+    var reviewCount = state.wrongQuestionIds.length;
     html += '<div class="btn-group" style="justify-content:center;margin-top:24px;">';
-    if (r.wrong > 0) {
-      html += '<button class="btn btn-warning btn-lg" onclick="App.retryWrong()">🔄 仅作答错题（' + r.wrong + ' 题）</button>';
+    if (reviewCount > 0) {
+      html += '<button class="btn btn-warning btn-lg" onclick="App.retryWrong()">🔄 仅作答错题（' + reviewCount + ' 题）</button>';
     }
     html += '<button class="btn btn-primary btn-lg" onclick="App.startQuiz(\'all\')">📝 重新作答全部题目</button>';
     html += '<button class="btn btn-outline" onclick="App.goHome()">🏠 返回首页</button>';
@@ -863,7 +888,7 @@ body {
     var score = total > 0 ? Math.round(correct / total * 100) : 0;
 
     var bankCreated = null;
-    if (wrong > 0) {
+    if (state.wrongQuestionIds.length > 0) {
       bankCreated = addBank(state.wrongQuestionIds.slice(), total);
     }
 
@@ -1058,9 +1083,8 @@ body {
   }
 
   function retryWrong() {
-    var r = state.result;
-    if (!r || r.wrongQuestions.length === 0) { showToast('没有错题可做', 'info'); return; }
-    var wrongIds = r.wrongQuestions.map(function(wq) { return wq.id; });
+    var wrongIds = state.wrongQuestionIds.slice();
+    if (wrongIds.length === 0) { showToast('没有错题可做', 'info'); return; }
     var questions = getQuestionsByIds(wrongIds);
     if (questions.length === 0) { showToast('错题数据已失效', 'error'); return; }
 
@@ -1074,6 +1098,20 @@ body {
     };
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // ==================== Mark Question for Wrong Bank ====================
+  function toggleMarkQuestion(qId) {
+    var idx = state.wrongQuestionIds.indexOf(qId);
+    if (idx >= 0) {
+      state.wrongQuestionIds.splice(idx, 1);
+      showToast('已从本次错题库移除', 'info');
+    } else {
+      state.wrongQuestionIds.push(qId);
+      showToast('已添加到本次错题库 📌', 'success');
+    }
+    render();
+    saveProgress();
   }
 
   // ==================== Exit / Confirm ====================
@@ -1182,6 +1220,7 @@ body {
     showResults: showResults,
     retryWrong: retryWrong,
     confirmDeleteBank: confirmDeleteBank,
+    toggleMarkQuestion: toggleMarkQuestion,
     goHome: goHome,
     render: render,
   };
